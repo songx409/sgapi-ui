@@ -27,7 +27,7 @@ export const THEME_PRESETS = [
   {
     value: 'default',
     name: 'Default',
-    swatches: ['oklch(0.72 0.18 250)', 'oklch(0.7 0.12 280)'],
+    swatches: ['oklch(0.47 0.16 254)', 'oklch(0.68 0.2 25)'],
   },
   {
     // Inspired by Anthropic's official brand language: warm cream canvas
@@ -115,7 +115,7 @@ export const DEFAULT_THEME_CUSTOMIZATION: ThemeCustomization = {
   preset: 'default',
   font: 'default',
   radius: 'default',
-  scale: 'default',
+  scale: 'lg',
   contentLayout: 'full',
 }
 

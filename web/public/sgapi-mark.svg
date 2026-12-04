@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1 4 50 50">
+  <defs>
+    <linearGradient id="shell" x2="80%" y2="100%">
+      <stop stop-color="#174f43"/>
+      <stop offset=".62" stop-color="#0c302b"/>
+      <stop offset="1" stop-color="#091f1c"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="92%" y2="92%">
+      <stop stop-color="#93d8b7"/>
+      <stop offset=".55" stop-color="#417566"/>
+      <stop offset="1" stop-color="#73a78b"/>
+    </linearGradient>
+    <linearGradient id="ribbon" x1="9%" y1="8%" x2="86%" y2="96%">
+      <stop stop-color="#f0ffea"/>
+      <stop offset=".32" stop-color="#8ff5c2"/>
+      <stop offset=".67" stop-color="#46be8d"/>
+      <stop offset="1" stop-color="#85e0a9"/>
+    </linearGradient>
+    <path id="s" d="M36 17.5C33.4 14.2 29.9 13 25.7 13C19.4 13 15.5 16.1 15.5 20.2C15.5 24.4 19.9 26 25.7 27.7C32.6 29.7 37 32.4 37 37.5C37 43.4 31.6 46.5 25 46.5C19.7 46.5 15.5 44.9 12.7 42.1"/>
+  </defs>
+  <rect x="2.5" y="5.5" width="47" height="47" rx="13" fill="url(#shell)" stroke="url(#rim)"/>
+  <g transform="translate(2.8 3.4) scale(.9)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#s" stroke="#59d3a9" stroke-width="8.5" opacity=".18"/>
+    <use href="#s" stroke="url(#ribbon)" stroke-width="6.5"/>
+    <path d="M35.2 16.5C30.3 11.9 19.4 12.3 16.2 17.7C13.1 23.8 23.9 25.9 29.8 28.1" stroke="#e3ffef" stroke-width="1.1" opacity=".8"/>
+    <path d="M13.7 43.8C19.4 48.2 29.7 49 35.5 43.5" stroke="#b6ffe0" stroke-width="1" opacity=".56"/>
+  </g>
+</svg>

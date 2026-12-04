@@ -26,6 +26,7 @@ import { applyFaviconToDom } from '@/lib/dom-utils'
 import '@/lib/dayjs'
 import { initializeFrontendCache } from '@/lib/frontend-cache'
 import { createAppQueryClient } from '@/lib/query-client'
+import { applySiteDesign } from '@/lib/site-design'
 import { readCachedStatus, statusQueryOptions } from '@/lib/status-query'
 
 import { DirectionProvider } from './context/direction-provider'
@@ -37,11 +38,13 @@ import { routeTree } from './routeTree.gen'
 
 // Styles
 import './styles/index.css'
+import './styles/site-designs.css'
 
 // Ensure VChart theme is initialized before any chart mounts (prevents white default theme flash)
 // VChart theme is driven by our ThemeProvider (html.light/html.dark) via per-chart `theme` prop.
 initializeFrontendCache()
 installBuildMetadata()
+applySiteDesign()
 
 const queryClient = createAppQueryClient(() => {
   void router.navigate({ to: '/500' })

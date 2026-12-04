@@ -24,9 +24,11 @@ import { Footer } from '@/components/layout/components/footer'
 import { RichContent } from '@/components/rich-content'
 import { useTheme } from '@/context/theme-provider'
 import { isLikelyHtml } from '@/lib/content-format'
+import { getSiteDesign } from '@/lib/site-design'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { CTA, Features, Hero, HowItWorks, Stats } from './components'
+import { HomeDesign } from './designs'
 import { useHomePageContent } from './hooks'
 
 export function Home() {
@@ -120,14 +122,21 @@ export function Home() {
     )
   }
 
+  const design = getSiteDesign()
   return (
     <PublicLayout showMainContainer={false}>
-      <Hero isAuthenticated={isAuthenticated} />
-      <Stats />
-      <Features />
-      <HowItWorks />
-      <CTA isAuthenticated={isAuthenticated} />
-      <Footer />
+      {design ? (
+        <HomeDesign design={design} isAuthenticated={isAuthenticated} />
+      ) : (
+        <>
+          <Hero isAuthenticated={isAuthenticated} />
+          <Stats />
+          <Features />
+          <HowItWorks />
+          <CTA isAuthenticated={isAuthenticated} />
+          <Footer />
+        </>
+      )}
     </PublicLayout>
   )
 }

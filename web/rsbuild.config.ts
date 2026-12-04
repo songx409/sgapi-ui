@@ -16,6 +16,8 @@ export default defineConfig(({ envMode }) => {
     'http://localhost:3000'
 
   const isProd = envMode === 'production'
+  const siteDesign =
+    process.env.VITE_SITE_DESIGN || env.rawPublicVars.VITE_SITE_DESIGN || ''
   const devProxy = Object.fromEntries(
     (['/api', '/v1', '/mj', '/pg'] as const).map((key) => [
       key,
@@ -56,6 +58,9 @@ export default defineConfig(({ envMode }) => {
       entry: {
         index: './src/main.tsx',
       },
+      define: {
+        'import.meta.env.VITE_SITE_DESIGN': JSON.stringify(siteDesign),
+      },
     },
     resolve: {
       alias: {
@@ -64,11 +69,15 @@ export default defineConfig(({ envMode }) => {
     },
     html: {
       template: './index.html',
-      favicon: './public/favicon.ico',
+      favicon:
+        siteDesign === 'editorial'
+          ? './public/sgapi-mark.svg'
+          : './public/favicon.ico',
     },
     server: {
       host: '0.0.0.0',
-      strictPort: false,
+      port: Number(process.env.PORT || 3000),
+      strictPort: true,
       proxy: devProxy,
     },
     output: {

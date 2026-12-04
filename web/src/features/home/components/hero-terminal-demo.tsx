@@ -20,7 +20,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react'
 
 import { cn } from '@/lib/utils'
 
-type AccentTone = 'emerald' | 'amber' | 'blue' | 'violet'
+type AccentTone = 'emerald' | 'amber' | 'blue' | 'red'
 
 interface ApiDemoConfig {
   id: string
@@ -62,11 +62,11 @@ const ACCENT_CLASSES: Record<
     badge:
       'bg-blue-500/10 text-blue-600 dark:bg-blue-400/10 dark:text-blue-400',
   },
-  violet: {
-    activeText: 'text-violet-600 dark:text-violet-400',
-    activeBorder: 'border-violet-500 dark:border-violet-400',
+  red: {
+    activeText: 'text-rose-600 dark:text-rose-400',
+    activeBorder: 'border-rose-500 dark:border-rose-400',
     badge:
-      'bg-violet-500/10 text-violet-600 dark:bg-violet-400/10 dark:text-violet-400',
+      'bg-rose-500/10 text-rose-600 dark:bg-rose-400/10 dark:text-rose-400',
   },
 }
 
@@ -157,7 +157,7 @@ const API_DEMOS: ApiDemoConfig[] = [
     responseHighlights: ['<text>', '<tokens>'],
     tokens: 25,
     latency: 93,
-    accent: 'violet',
+    accent: 'red',
   },
 ]
 
@@ -211,7 +211,7 @@ export function HeroTerminalDemo(props: HeroTerminalDemoProps) {
       <div
         className={cn(
           'overflow-hidden rounded-2xl border backdrop-blur-sm',
-          'border-border/60 bg-white/95 shadow-[0_20px_50px_-25px_rgba(15,23,42,0.18)]',
+          'border-border/60 bg-card shadow-[0_20px_50px_-25px_rgba(15,23,42,0.18)]',
           'dark:border-white/[0.06] dark:bg-[#0b0f17]/95 dark:shadow-[0_20px_60px_-25px_rgba(0,0,0,0.7)]'
         )}
       >
@@ -530,7 +530,7 @@ function StringText(props: { children: ReactNode }) {
 
 function NumberText(props: { children: ReactNode }) {
   return (
-    <span className='font-medium text-violet-600 dark:text-violet-300'>
+    <span className='font-medium text-rose-600 dark:text-rose-300'>
       {props.children}
     </span>
   )

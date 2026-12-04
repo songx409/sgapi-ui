@@ -16,16 +16,20 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { getSiteBrandLogo } from './site-design'
+
 export function applyFaviconToDom(url: string) {
-  if (typeof document === 'undefined' || !url) return
+  if (typeof document === 'undefined') return
+  const iconUrl = getSiteBrandLogo(url)
+  if (!iconUrl) return
   try {
-    const next = new URL(url, window.location.href).href
+    const next = new URL(iconUrl, window.location.href).href
     const existing =
       document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
     if (existing.length === 1 && existing[0].href === next) return
     const link = document.createElement('link')
     link.rel = 'icon'
-    link.href = url
+    link.href = iconUrl
     existing.forEach((l) => l.remove())
     document.head.appendChild(link)
   } catch {

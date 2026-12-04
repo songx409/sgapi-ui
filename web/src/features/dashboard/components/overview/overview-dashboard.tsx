@@ -56,6 +56,7 @@ import { handleServerError } from '@/lib/handle-server-error'
 import { MOTION_TRANSITION } from '@/lib/motion'
 import { ROLE } from '@/lib/roles'
 import { requireServerSuccess } from '@/lib/server-error-message'
+import { getSiteDesign } from '@/lib/site-design'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
 
@@ -627,6 +628,9 @@ export function OverviewDashboard() {
     }
   }
 
+  const summaryFirst =
+    getSiteDesign() === 'editorial' || getSiteDesign() === 'signal'
+
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Overview')}</SectionPageLayout.Title>
@@ -646,7 +650,8 @@ export function OverviewDashboard() {
         )}
       </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
-        <div className='flex flex-col gap-4'>
+        <div data-site-part='overview-page' className='flex flex-col gap-4'>
+          {summaryFirst && <SummaryCards />}
           <div id={setupGuideId} hidden={!setupGuideExpanded}>
             {setupGuideExpanded && (
               <CardStaggerContainer className='grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]'>
@@ -787,7 +792,7 @@ export function OverviewDashboard() {
             </CardStaggerContainer>
           )}
 
-          <SummaryCards />
+          {!summaryFirst && <SummaryCards />}
 
           {showContentPanels && (
             <CardStaggerContainer

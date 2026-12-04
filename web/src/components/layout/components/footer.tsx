@@ -35,6 +35,7 @@ interface FooterColumnProps {
 }
 
 interface FooterProps {
+  compact?: boolean
   logo?: string
   name?: string
   columns?: FooterColumnProps[]
@@ -230,7 +231,12 @@ export function Footer(props: FooterProps) {
           props.className
         )}
       >
-        <div className='mx-auto w-full max-w-6xl px-6 py-5'>
+        <div
+          className={cn(
+            'mx-auto w-full max-w-6xl px-6',
+            props.compact ? 'py-2' : 'py-5'
+          )}
+        >
           <div className='bg-muted/20 border-border/50 flex flex-col items-center justify-between gap-4 rounded-2xl border px-4 py-4 backdrop-blur-sm sm:flex-row sm:px-5'>
             <div
               className='custom-footer text-muted-foreground min-w-0 text-center text-sm sm:text-left'
@@ -241,6 +247,17 @@ export function Footer(props: FooterProps) {
               <ProjectAttribution currentYear={currentYear} inline />
             </div>
           </div>
+        </div>
+      </footer>
+    )
+  }
+
+  if (props.compact) {
+    return (
+      <footer className={props.className}>
+        <div className='text-muted-foreground mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2.5 text-xs'>
+          <ProjectAttribution currentYear={currentYear} inline />
+          <LegalLinks leadingSeparator />
         </div>
       </footer>
     )
@@ -272,14 +289,14 @@ export function Footer(props: FooterProps) {
           {/* Links columns */}
           {isDemoSiteMode && (
             <div className='grid grid-cols-3 gap-8 md:gap-16'>
-              {displayColumns.map((column, index) => (
-                <div key={index}>
+              {displayColumns.map((column) => (
+                <div key={column.title}>
                   <p className='text-muted-foreground/50 mb-3 text-xs font-medium tracking-wider uppercase'>
                     {t(column.title)}
                   </p>
                   <ul className='space-y-2.5'>
-                    {column.links.map((link, linkIndex) => (
-                      <li key={linkIndex}>
+                    {column.links.map((link) => (
+                      <li key={link.href}>
                         <FooterLinkItem link={link} />
                       </li>
                     ))}
