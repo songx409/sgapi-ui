@@ -146,22 +146,37 @@ func TestAccessTokenRouteRulesCoverEveryDashboardRoute(t *testing.T) {
 	}
 }
 
-func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
+func TestDashboardStatisticsRequireReadAccess(t *testing.T) {
 	setupRelayRouterTestDB(t)
-	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}))
+	require.NoError(t, model.DB.AutoMigrate(&model.UserAccessToken{}, &model.AuditLog{}, &model.PerfMetric{}, &model.Log{}))
 	engine := gin.New()
 	SetApiRouter(engine)
+	const perf = "/api/data/perf-metrics/summary"
+	const cache = "/api/data/cache-hit-rate?start_timestamp=100&end_timestamp=200"
+	const self = "/api/data/cache-hit-rate/self?start_timestamp=100&end_timestamp=200&username=someone-else&user_id=9999"
+	require.NoError(t, model.LOG_DB.Create(&model.Log{
+		Type: model.LogTypeConsume, CreatedAt: 150, UserId: 9999, Username: "someone-else",
+		PromptTokens: 200, Other: `{"cache_tokens":150}`,
+	}).Error)
 	for _, tc := range []struct {
-		name, scope string
-		role, want  int
+		name, path, scope string
+		role, want        int
+		body              string
 	}{
-		{"guest", "", 0, http.StatusUnauthorized},
-		{"member", "log:read", common.RoleCommonUser, http.StatusForbidden},
-		{"admin-profile", "profile:read", common.RoleAdminUser, http.StatusForbidden},
-		{"admin-log", "log:read", common.RoleAdminUser, http.StatusOK},
+		{"guest-perf", perf, "", 0, http.StatusUnauthorized, ""},
+		{"member-perf", perf, "log:read", common.RoleCommonUser, http.StatusForbidden, ""},
+		{"admin-profile-perf", perf, "profile:read", common.RoleAdminUser, http.StatusForbidden, ""},
+		{"admin-log-perf", perf, "log:read", common.RoleAdminUser, http.StatusOK, ""},
+		{"guest-cache", cache, "", 0, http.StatusUnauthorized, ""},
+		{"member-cache", cache, "usage:read", common.RoleCommonUser, http.StatusForbidden, ""},
+		{"admin-profile-cache", cache, "profile:read", common.RoleAdminUser, http.StatusForbidden, ""},
+		{"admin-log-cache", cache, "log:read", common.RoleAdminUser, http.StatusOK, `"data":75`},
+		{"guest-self-cache", self, "", 0, http.StatusUnauthorized, ""},
+		{"member-profile-self-cache", self, "profile:read", common.RoleCommonUser, http.StatusForbidden, ""},
+		{"member-usage-self-cache", self, "usage:read", common.RoleCommonUser, http.StatusOK, `"data":25`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodGet, "/api/data/perf-metrics/summary", nil)
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 			if tc.role != 0 {
 				user := model.User{Username: tc.name, AffCode: tc.name, Role: tc.role, Group: "default", Status: common.UserStatusEnabled}
 				require.NoError(t, model.DB.Create(&user).Error)
@@ -172,10 +187,19 @@ func TestDashboardPerfMetricsRequiresAdminReadAccess(t *testing.T) {
 				require.NoError(t, token.SetScopes([]string{tc.scope}))
 				require.NoError(t, model.CreateUserAccessToken(user.Id, &token, service.AccessTokenMaxPerUser))
 				req.Header.Set("Authorization", "Bearer "+raw)
+				if tc.name == "member-usage-self-cache" {
+					require.NoError(t, model.LOG_DB.Create(&model.Log{
+						Type: model.LogTypeConsume, CreatedAt: 150, UserId: user.Id, Username: user.Username,
+						PromptTokens: 100, Other: `{"cache_tokens":25}`,
+					}).Error)
+				}
 			}
 			recorder := httptest.NewRecorder()
 			engine.ServeHTTP(recorder, req)
-			assert.Equal(t, tc.want, recorder.Code)
+			assert.Equal(t, tc.want, recorder.Code, recorder.Body.String())
+			if tc.body != "" {
+				assert.Contains(t, recorder.Body.String(), tc.body)
+			}
 			assert.Contains(t, recorder.Header().Get("Cache-Control"), "no-store")
 		})
 	}

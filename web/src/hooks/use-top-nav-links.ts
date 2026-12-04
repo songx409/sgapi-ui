@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
 
 import { useStatus } from '@/hooks/use-status'
 import { parseHeaderNavModulesFromStatus } from '@/lib/nav-modules'
+import { getSiteDesign } from '@/lib/site-design'
 import { useAuthStore } from '@/stores/auth-store'
 
 export type TopNavLink = {
@@ -96,7 +97,7 @@ export function useTopNavLinks(): TopNavLink[] {
   }
 
   // About
-  if (modules?.about !== false) {
+  if (getSiteDesign() !== 'editorial' && modules?.about !== false) {
     links.push({ title: t('About'), href: '/about' })
   }
 

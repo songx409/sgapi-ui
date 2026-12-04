@@ -28,19 +28,38 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/context/theme-provider'
+import { getSiteDesign } from '@/lib/site-design'
 import { cn } from '@/lib/utils'
 
 export function ThemeSwitch() {
   const { t } = useTranslation()
-  const { theme, setTheme } = useTheme()
+  const { theme, resolvedTheme, setTheme } = useTheme()
 
   /* Update theme-color meta tag
    * when theme is updated */
   useEffect(() => {
-    const themeColor = theme === 'dark' ? '#020817' : '#fff'
+    const themeColor = resolvedTheme === 'dark' ? '#020817' : '#fff'
     const metaThemeColor = document.querySelector("meta[name='theme-color']")
     if (metaThemeColor) metaThemeColor.setAttribute('content', themeColor)
-  }, [theme])
+  }, [resolvedTheme])
+
+  if (getSiteDesign() === 'editorial') {
+    const isDark = resolvedTheme === 'dark'
+    return (
+      <Button
+        type='button'
+        variant='ghost'
+        size='icon'
+        className='size-9'
+        aria-label={t('Toggle theme')}
+        aria-pressed={isDark}
+        title={t('Toggle theme')}
+        onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      >
+        {isDark ? <Sun aria-hidden='true' /> : <Moon aria-hidden='true' />}
+      </Button>
+    )
+  }
 
   return (
     <DropdownMenu modal={false}>

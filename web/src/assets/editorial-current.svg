@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <path id="upper" d="M-120 186 C167 34 375 70 608 195 S1028 372 1258 245 S1500 77 1730 113" />
+    <path id="middle" d="M-120 374 C181 228 395 526 683 500 S1067 285 1300 336 S1567 496 1730 471" />
+    <path id="lower" d="M-120 614 C191 776 372 735 611 590 S1017 548 1243 690 S1510 820 1730 682" />
+  </defs>
+  <g fill="none" stroke="#fff" stroke-width="1.7">
+    <use href="#upper" y="-86" opacity=".14" />
+    <use href="#upper" y="-57" opacity=".24" />
+    <use href="#upper" y="-32" opacity=".39" />
+    <use href="#upper" y="-12" opacity=".61" />
+    <use href="#upper" y="7" opacity=".76" />
+    <use href="#upper" y="29" opacity=".50" />
+    <use href="#upper" y="54" opacity=".31" />
+    <use href="#upper" y="82" opacity=".18" />
+    <use href="#middle" y="-48" opacity=".18" />
+    <use href="#middle" y="-21" opacity=".34" />
+    <use href="#middle" y="0" opacity=".61" />
+    <use href="#middle" y="19" opacity=".73" />
+    <use href="#middle" y="43" opacity=".46" />
+    <use href="#middle" y="72" opacity=".23" />
+    <use href="#lower" y="-58" opacity=".16" />
+    <use href="#lower" y="-31" opacity=".26" />
+    <use href="#lower" y="-8" opacity=".44" />
+    <use href="#lower" y="11" opacity=".70" />
+    <use href="#lower" y="30" opacity=".59" />
+    <use href="#lower" y="52" opacity=".43" />
+    <use href="#lower" y="78" opacity=".27" />
+    <use href="#lower" y="108" opacity=".13" />
+  </g>
+</svg>

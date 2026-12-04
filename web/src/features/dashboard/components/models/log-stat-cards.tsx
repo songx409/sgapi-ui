@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 /*
 Copyright (C) 2023-2026 QuantumNous
 
@@ -16,12 +17,12 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { IconBadge } from '@/components/ui/icon-badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { getUserQuotaDates } from '@/features/dashboard/api'
+import { getCacheHitRate, getUserQuotaDates } from '@/features/dashboard/api'
 import { useModelStatCardsConfig } from '@/features/dashboard/hooks/use-dashboard-config'
 import {
   buildQueryParams,
@@ -33,7 +34,13 @@ import type {
   DashboardFilters,
 } from '@/features/dashboard/types'
 import { toIntlLocale } from '@/i18n/languages'
-import { formatCompactNumber, formatNumber, formatQuota } from '@/lib/format'
+import {
+  formatCompactNumber,
+  formatNumber,
+  formatPercent,
+  formatQuota,
+} from '@/lib/format'
+import { getSiteDesign } from '@/lib/site-design'
 import { computeTimeRange } from '@/lib/time'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/stores/auth-store'
@@ -59,7 +66,7 @@ function formatStatNumber(value: number, locale: Intl.LocalesArgument) {
 }
 
 export function LogStatCards(props: LogStatCardsProps) {
-  const { i18n } = useTranslation()
+  const { i18n, t } = useTranslation()
   const statCardsConfig = useModelStatCardsConfig()
   const user = useAuthStore((state) => state.auth.user)
   const isAdmin = !!(user?.role && user.role >= 10)
@@ -69,9 +76,28 @@ export function LogStatCards(props: LogStatCardsProps) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
 
-  const [timeRangeMinutes, setTimeRangeMinutes] = useState(0)
-
   const { filters, onDataUpdate } = props
+  const queryParams = useMemo(
+    () =>
+      buildQueryParams(
+        computeTimeRange(
+          getDefaultDays(filters?.time_granularity),
+          filters?.start_timestamp,
+          filters?.end_timestamp
+        ),
+        filters
+      ),
+    [filters]
+  )
+  const timeRangeMinutes =
+    (queryParams.end_timestamp - queryParams.start_timestamp) / 60
+  const cacheHitRate = useQuery({
+    queryKey: ['dashboard-cache-hit-rate', user?.id, isAdmin, queryParams],
+    queryFn: ({ signal }) => getCacheHitRate(queryParams, isAdmin, signal),
+    enabled: Boolean(user?.id) && getSiteDesign() === 'editorial',
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
 
   useEffect(() => {
     const abortController = new AbortController()
@@ -81,15 +107,7 @@ export function LogStatCards(props: LogStatCardsProps) {
     setError(false)
     onDataUpdate?.([], true)
 
-    const timeRange = computeTimeRange(
-      getDefaultDays(filters?.time_granularity),
-      filters?.start_timestamp,
-      filters?.end_timestamp
-    )
-    const timeDiff = (timeRange.end_timestamp - timeRange.start_timestamp) / 60
-    setTimeRangeMinutes(timeDiff)
-
-    void getUserQuotaDates(buildQueryParams(timeRange, filters), isAdmin)
+    void getUserQuotaDates(queryParams, isAdmin)
       .then((res) => {
         if (abortController.signal.aborted) return
         const data = res?.data || []
@@ -111,7 +129,7 @@ export function LogStatCards(props: LogStatCardsProps) {
     return () => {
       abortController.abort()
     }
-  }, [filters, isAdmin, onDataUpdate])
+  }, [queryParams, isAdmin, onDataUpdate])
 
   const adaptedStats = {
     rpm: stats?.totalCount ?? 0,
@@ -119,18 +137,24 @@ export function LogStatCards(props: LogStatCardsProps) {
     tpm: stats?.totalTokens ?? 0,
     cacheRead: stats?.totalCacheReadTokens ?? 0,
     cacheCreation: stats?.totalCacheCreationTokens ?? 0,
+    cacheHitRate: cacheHitRate.data ?? null,
   }
 
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const items = statCardsConfig.map((config) => {
     const rawValue = config.getValue(adaptedStats, timeRangeMinutes)
-    const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
-    const formatted =
-      config.key === 'quota'
-        ? {
-            displayValue: formatQuota(rawValue),
-            fullValue: formatQuota(rawValue),
-          }
-        : formatStatNumber(rawValue, locale)
+    let formatted
+    if (rawValue === null) {
+      formatted = { displayValue: '—', fullValue: t('Not available') }
+    } else if (config.format === 'percent') {
+      const value = formatPercent(rawValue, locale)
+      formatted = { displayValue: value, fullValue: value }
+    } else if (config.key === 'quota') {
+      const value = formatQuota(rawValue)
+      formatted = { displayValue: value, fullValue: value }
+    } else {
+      formatted = formatStatNumber(rawValue, locale)
+    }
 
     return {
       key: config.key,
@@ -145,18 +169,27 @@ export function LogStatCards(props: LogStatCardsProps) {
 
   return (
     <div className='overflow-hidden rounded-lg border'>
-      <div className='divide-border/60 grid min-w-0 grid-cols-2 divide-x sm:grid-cols-3 lg:grid-cols-7'>
+      <div
+        className={cn(
+          'divide-border/60 grid min-w-0 grid-cols-2 divide-x',
+          items.length === 8
+            ? 'sm:grid-cols-4 2xl:grid-cols-8 [&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(-n+4)]:border-t-0 2xl:[&>*]:border-t-0'
+            : 'sm:grid-cols-3 lg:grid-cols-7'
+        )}
+      >
         {items.map((it, idx) => {
           const Icon = it.icon
           let valueContent
-          if (loading) {
+          const isCacheHitRate = it.key === 'cacheHitRate'
+          const cardLoading = isCacheHitRate ? cacheHitRate.isLoading : loading
+          if (cardLoading) {
             valueContent = (
               <div className='mt-1 flex flex-col gap-1 sm:mt-2 sm:gap-1.5'>
                 <Skeleton className='h-5 w-16 sm:h-7 sm:w-20' />
                 <Skeleton className='hidden h-3.5 w-28 md:block' />
               </div>
             )
-          } else if (error) {
+          } else if (!isCacheHitRate && error) {
             valueContent = (
               <>
                 <div className='text-muted-foreground mt-1 font-mono text-base leading-tight font-bold tracking-tight tabular-nums sm:mt-2 sm:text-2xl sm:leading-normal'>
@@ -188,7 +221,7 @@ export function LogStatCards(props: LogStatCardsProps) {
               key={it.key}
               role='group'
               aria-label={it.title}
-              aria-busy={loading}
+              aria-busy={cardLoading}
               className={cn(
                 'min-w-0 px-2.5 py-1.5 sm:px-3 sm:py-4 xl:px-4',
                 idx === items.length - 1 &&

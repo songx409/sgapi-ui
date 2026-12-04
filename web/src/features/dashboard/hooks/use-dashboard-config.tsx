@@ -21,6 +21,7 @@ import {
   Coins,
   Layers,
   Download,
+  Percent,
   Upload,
   Gauge,
   Zap,
@@ -32,7 +33,8 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { IconBadgeTone } from '@/components/ui/icon-badge'
-import { safeDivide } from '@/features/dashboard/lib'
+import { safeDivide } from '@/features/dashboard/lib/stats'
+import { getSiteDesign } from '@/lib/site-design'
 
 interface StatCardConfig {
   key: string
@@ -40,13 +42,17 @@ interface StatCardConfig {
   description: string
   icon: LucideIcon
   iconTone: IconBadgeTone
-  getValue: (stat: Record<string, number>, days?: number) => number
+  format?: 'percent'
+  getValue: (
+    stat: Record<string, number | null>,
+    days?: number
+  ) => number | null
 }
 
 export function useModelStatCardsConfig(): StatCardConfig[] {
   const { t } = useTranslation()
 
-  return [
+  const cards: StatCardConfig[] = [
     {
       key: 'count',
       title: t('Total Count'),
@@ -106,6 +112,20 @@ export function useModelStatCardsConfig(): StatCardConfig[] {
         safeDivide(stat?.tpm ?? 0, timeRangeMinutes),
     },
   ]
+  if (getSiteDesign() === 'editorial') {
+    cards.push({
+      key: 'cacheHitRate',
+      title: t('Cache hit rate'),
+      description: t(
+        'Cached input tokens as a share of all input tokens in available logs'
+      ),
+      icon: Percent,
+      iconTone: 'success',
+      format: 'percent',
+      getValue: (stat) => stat.cacheHitRate ?? null,
+    })
+  }
+  return cards
 }
 
 export function useSummaryCardsConfig(totals: {

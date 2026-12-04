@@ -51,6 +51,27 @@ export async function getUserQuotaDates(
   return res.data
 }
 
+export async function getCacheHitRate(
+  params: { start_timestamp: number; end_timestamp: number; username?: string },
+  isAdmin: boolean,
+  signal: AbortSignal
+) {
+  const endpoint = isAdmin
+    ? '/api/data/cache-hit-rate'
+    : '/api/data/cache-hit-rate/self'
+  // A failed optional statistic should not interrupt the rest of the dashboard.
+  try {
+    const { data } = await api.get<{ success: boolean; data: number | null }>(
+      endpoint,
+      { params, signal, skipErrorHandler: true, disableDuplicate: true }
+    )
+    const rate = data?.success ? data.data : null
+    return typeof rate === 'number' && Number.isFinite(rate) ? rate : null
+  } catch {
+    return null
+  }
+}
+
 // ----------------------------------------------------------------------------
 // System Monitoring
 // ----------------------------------------------------------------------------

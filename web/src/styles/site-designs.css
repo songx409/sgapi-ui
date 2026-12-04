@@ -700,6 +700,9 @@ html.dark .editorial-display-shadow {
 }
 /* Editorial workspace: floating navigation and translucent ivory panels. */
 body[data-site-design='editorial'] [data-site-part='workspace'] {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
   background:
     radial-gradient(
       ellipse at 8% 84%,
@@ -708,14 +711,36 @@ body[data-site-design='editorial'] [data-site-part='workspace'] {
     ),
     var(--background);
 }
-body[data-site-design='editorial'] [data-slot='sidebar-inset'] {
-  background: repeating-radial-gradient(
-      ellipse at -48% 78%,
-      transparent 0 15px,
-      color-mix(in srgb, var(--primary) 10%, transparent) 16px 17px,
-      transparent 18px 24px
-    )
-    left center / min(52vw, 46rem) 100% no-repeat;
+body[data-site-design='editorial'] [data-site-part='workspace']::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -9% -12%;
+  pointer-events: none;
+  background: linear-gradient(
+    118deg,
+    color-mix(in srgb, var(--primary) 12%, transparent),
+    color-mix(in srgb, var(--primary) 29%, transparent) 38%,
+    color-mix(in srgb, var(--chart-2) 21%, transparent) 70%,
+    color-mix(in srgb, var(--primary) 15%, transparent)
+  );
+  mask: url('../assets/editorial-current.svg') center / 100% 100% no-repeat;
+  animation: editorial-workspace-drift 26s ease-in-out infinite alternate;
+}
+
+@keyframes editorial-workspace-drift {
+  from {
+    transform: translate3d(-3%, -2%, 0) scale(1.02);
+  }
+  to {
+    transform: translate3d(3%, 3%, 0) scale(1.09);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-site-design='editorial'] [data-site-part='workspace']::before {
+    animation: none;
+  }
 }
 body[data-site-design='editorial'] [data-site-part='public-navigation'] {
   margin-top: 0.45rem;

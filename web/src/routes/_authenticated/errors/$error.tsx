@@ -28,6 +28,7 @@ import { GeneralError } from '@/features/errors/general-error'
 import { MaintenanceError } from '@/features/errors/maintenance-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { UnauthorisedError } from '@/features/errors/unauthorized-error'
+import { getSiteDesign } from '@/lib/site-design'
 
 export const Route = createFileRoute('/_authenticated/errors/$error')({
   component: RouteComponent,
@@ -50,8 +51,12 @@ function RouteComponent() {
       <Header>
         <Search />
         <div className='ms-auto flex items-center md:space-x-4'>
-          <ThemeSwitch />
-          <ConfigDrawer />
+          {getSiteDesign() !== 'editorial' && (
+            <>
+              <ThemeSwitch />
+              <ConfigDrawer />
+            </>
+          )}
           <ProfileDropdown />
         </div>
       </Header>

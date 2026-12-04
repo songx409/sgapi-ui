@@ -1,8 +1,10 @@
 package controller
 
 import (
+	"context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -122,4 +124,33 @@ func GetUserFlowQuotaDates(c *gin.Context) {
 		"data":    dates,
 	})
 	return
+}
+
+func GetAllCacheHitRate(c *gin.Context) {
+	getCacheHitRate(c, c.Query("username"), nil)
+}
+
+func GetUserCacheHitRate(c *gin.Context) {
+	userID := c.GetInt("id")
+	getCacheHitRate(c, "", &userID)
+}
+
+func getCacheHitRate(c *gin.Context, username string, userID *int) {
+	startTimestamp, endTimestamp, ok := parseFlowQuotaTimeRange(c)
+	if !ok {
+		return
+	}
+	if _, err := limitLogTimeRange(startTimestamp, endTimestamp); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 10*time.Second)
+	defer cancel()
+	rate, err := model.GetCacheHitRate(ctx, startTimestamp, endTimestamp, username, userID)
+	if err != nil {
+		common.SysError(common.LogText("failed to query dashboard cache hit rate: %s", err.Error()))
+		common.ApiError(c, common.NewMessage("Failed to query logs"))
+		return
+	}
+	common.ApiSuccess(c, rate)
 }
