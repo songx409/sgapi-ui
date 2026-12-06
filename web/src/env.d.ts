@@ -24,4 +24,5 @@ declare module '@visactor/react-vchart' {
 
 interface ImportMetaEnv {
   readonly VITE_SITE_DESIGN?: string
+  readonly VITE_CANVAS_ENABLED?: string
 }

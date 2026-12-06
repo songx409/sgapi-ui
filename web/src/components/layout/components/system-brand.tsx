@@ -72,7 +72,9 @@ export function SystemBrand(props: SystemBrandProps) {
             className='size-full rounded-md object-cover'
           />
         </div>
-        <span className='max-w-[12rem] truncate'>{name}</span>
+        <span className='max-w-[12rem] truncate group-data-[collapsible=icon]:hidden'>
+          {name}
+        </span>
       </Link>
     )
   }

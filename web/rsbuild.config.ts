@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,6 +17,18 @@ export default defineConfig(({ envMode }) => {
     'http://localhost:3000'
 
   const isProd = envMode === 'production'
+  const canvasEnabled = process.env.CANVAS_WORKBENCH === '1'
+  const canvasPublicDir = 'infinite-canvas/.public'
+  if (
+    canvasEnabled &&
+    !existsSync(
+      path.join(__dirname, canvasPublicDir, 'canvas-workbench/workbench.html')
+    )
+  ) {
+    throw new Error(
+      'Run bun run build:canvas before enabling CANVAS_WORKBENCH.'
+    )
+  }
   const siteDesign =
     process.env.VITE_SITE_DESIGN || env.rawPublicVars.VITE_SITE_DESIGN || ''
   const devProxy = Object.fromEntries(
@@ -60,6 +73,9 @@ export default defineConfig(({ envMode }) => {
       },
       define: {
         'import.meta.env.VITE_SITE_DESIGN': JSON.stringify(siteDesign),
+        'import.meta.env.VITE_CANVAS_ENABLED': JSON.stringify(
+          canvasEnabled ? '1' : '0'
+        ),
       },
     },
     resolve: {
@@ -78,6 +94,10 @@ export default defineConfig(({ envMode }) => {
       host: '0.0.0.0',
       port: Number(process.env.PORT || 3000),
       strictPort: true,
+      publicDir: [
+        { name: 'public' },
+        ...(canvasEnabled ? [{ name: canvasPublicDir }] : []),
+      ],
       proxy: devProxy,
     },
     output: {

@@ -289,6 +289,10 @@ func SetApiRouter(router *gin.Engine) {
 		}
 		registerChannelRoutes(apiRouter)
 		registerAuthzRoutes(apiRouter)
+		canvasRoute := apiRouter.Group("/canvas", middleware.DisableCache(), middleware.UserAuth(), middleware.RequireCanvasSession)
+		canvasRoute.GET("/models", controller.GetCanvasModels)
+		canvasRoute.POST("/token", middleware.TokenOperationAudit(), controller.EnsureCanvasToken)
+
 		tokenRoute := apiRouter.Group("/token")
 		tokenRoute.Use(middleware.UserAuth())
 		tokenRoute.Use(middleware.TokenOperationAudit())

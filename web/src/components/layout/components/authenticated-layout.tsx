@@ -31,10 +31,17 @@ import { AppSidebar } from './app-sidebar'
 
 type AuthenticatedLayoutProps = {
   children?: React.ReactNode
+  fullHeight?: boolean
 }
 
-export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
-  const defaultOpen = getCookie('sidebar_state') !== 'false'
+export function AuthenticatedLayout({
+  children,
+  fullHeight = false,
+}: AuthenticatedLayoutProps) {
+  const sidebarState = getCookie('sidebar_state')
+  const defaultOpen = fullHeight
+    ? sidebarState === 'true'
+    : sidebarState !== 'false'
   const signedIn = useAuthStore((s) => !!s.auth.user)
   // Unmount pages on sign-out, otherwise their queries refetch and toast "Session expired!" / "invalid access token"
   if (!signedIn) return null
@@ -44,22 +51,29 @@ export function AuthenticatedLayout(props: AuthenticatedLayoutProps) {
       <SearchProvider>
         <SidebarProvider
           defaultOpen={defaultOpen}
-          className='flex-col'
+          className={cn(
+            'flex-col',
+            fullHeight &&
+              'h-dvh min-h-0 overflow-hidden [--app-header-height:0px]'
+          )}
           data-site-part='workspace'
         >
           <SkipToMain />
-          <AppHeader />
+          {!fullHeight && <AppHeader />}
           <div className='flex min-h-0 w-full flex-1'>
-            <AppSidebar />
+            <AppSidebar fullHeight={fullHeight} />
             <SidebarInset
+              id={fullHeight ? 'content' : undefined}
+              tabIndex={fullHeight ? -1 : undefined}
               className={cn(
-                '@container/content',
-                'h-[calc(100svh-var(--app-header-height,0px))]',
-                'min-h-0 overflow-hidden',
-                'peer-data-[variant=inset]:h-[calc(100svh-var(--app-header-height,0px)-(var(--spacing)*4))]'
+                '@container/content min-h-0 min-w-0 overflow-hidden',
+                !fullHeight && [
+                  'h-[calc(100svh-var(--app-header-height,0px))]',
+                  'peer-data-[variant=inset]:h-[calc(100svh-var(--app-header-height,0px)-(var(--spacing)*4))]',
+                ]
               )}
             >
-              {props.children ?? <AnimatedOutlet />}
+              {children ?? <AnimatedOutlet />}
             </SidebarInset>
           </div>
         </SidebarProvider>

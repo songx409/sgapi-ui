@@ -26,6 +26,7 @@ import {
   Key,
   LayoutDashboard,
   ListTodo,
+  Maximize,
   MessageSquare,
   PlugZap,
   Radio,
@@ -84,6 +85,9 @@ export function useSidebarData(badges: SidebarBadges = {}): SidebarData {
             url: '/dashboard/models',
             icon: LayoutDashboard,
           },
+          ...(import.meta.env.VITE_CANVAS_ENABLED === '1'
+            ? [{ title: t('Infinite Canvas'), url: '/canvas', icon: Maximize }]
+            : []),
           {
             title: t('API Keys'),
             url: '/keys',

@@ -215,6 +215,10 @@ var accessTokenRouteRules = map[string]accessTokenRouteRule{
 	// router/authz-router.go
 	"GET /api/authz/catalog": accessTokenScopeRule("user:read"),
 
+	// router/api-router.go: /api/canvas
+	"GET /api/canvas/models": accessTokenSessionRule,
+	"POST /api/canvas/token": accessTokenSessionRule,
+
 	// router/api-router.go: /api/token
 	"GET /api/token/":            accessTokenScopeRule("api_key:read"),
 	"GET /api/token/search":      accessTokenScopeRule("api_key:read"),

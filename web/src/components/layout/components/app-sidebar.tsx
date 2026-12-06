@@ -18,13 +18,22 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
-import { Sidebar, SidebarContent, SidebarRail } from '@/components/ui/sidebar'
+import { ProfileDropdown } from '@/components/profile-dropdown'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarRail,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
 import { useLayout } from '@/context/layout-provider'
 import { useSidebarView } from '@/hooks/use-sidebar-view'
 import { MOTION_TRANSITION, MOTION_VARIANTS } from '@/lib/motion'
 
 import { NavGroup } from './nav-group'
 import { SidebarViewHeader } from './sidebar-view-header'
+import { SystemBrand } from './system-brand'
 
 /**
  * Application sidebar.
@@ -43,14 +52,22 @@ import { SidebarViewHeader } from './sidebar-view-header'
  * Adding a new nested view only requires registering a {@link SidebarView}
  * in the registry; this component requires no changes.
  */
-export function AppSidebar() {
+export function AppSidebar({ fullHeight = false }: { fullHeight?: boolean }) {
   const { collapsible, variant } = useLayout()
   const { key, view, navGroups } = useSidebarView()
   const shouldReduce = useReducedMotion()
 
   return (
-    <Sidebar collapsible={collapsible} variant={variant}>
+    <Sidebar
+      collapsible={fullHeight ? 'icon' : collapsible}
+      variant={fullHeight ? 'sidebar' : variant}
+    >
       {view && <SidebarViewHeader view={view} />}
+      {!view && fullHeight && (
+        <SidebarHeader className='px-1'>
+          <SystemBrand variant='inline' />
+        </SidebarHeader>
+      )}
 
       <SidebarContent className='py-2'>
         <AnimatePresence mode='wait' initial={false}>
@@ -71,7 +88,14 @@ export function AppSidebar() {
         </AnimatePresence>
       </SidebarContent>
 
-      <SidebarRail />
+      {fullHeight ? (
+        <SidebarFooter className='flex-row items-center justify-between group-data-[collapsible=icon]:flex-col'>
+          <ProfileDropdown />
+          <SidebarTrigger className='hidden md:inline-flex' />
+        </SidebarFooter>
+      ) : (
+        <SidebarRail />
+      )}
     </Sidebar>
   )
 }

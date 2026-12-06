@@ -80,6 +80,14 @@ export function useTopNavLinks(): TopNavLink[] {
     links.push({ title: t('Model Square'), href: '/pricing', requiresAuth })
   }
 
+  if (import.meta.env.VITE_CANVAS_ENABLED === '1') {
+    links.push({
+      title: t('Infinite Canvas'),
+      href: '/canvas',
+      requiresAuth: !isAuthed,
+    })
+  }
+
   // Rankings
   const rankings = modules?.rankings
   if (rankings && typeof rankings === 'object' && rankings.enabled) {

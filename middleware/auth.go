@@ -483,6 +483,12 @@ func TokenAuthReadOnly() func(c *gin.Context) {
 			return
 		}
 
+		if strings.HasPrefix(token.Key, model.CanvasTokenPrefix) {
+			common.ApiErrorStatus(c, http.StatusForbidden, errors.New(common.TranslateMessage(c, i18n.MsgDistributorGroupAccessDenied)))
+			c.Abort()
+			return
+		}
+
 		// TokenAuthReadOnly must keep allowing other token states to query read-only
 		// data, such as token usage logs; only explicitly disabled tokens are denied.
 		if token.Status == common.TokenStatusDisabled {
@@ -594,6 +600,11 @@ func TokenAuth() func(c *gin.Context) {
 			return
 		}
 
+		if strings.HasPrefix(token.Key, model.CanvasTokenPrefix) && len(parts) != 1 {
+			abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
+			return
+		}
+
 		allowIps := token.GetIpLimits()
 		if len(allowIps) > 0 {
 			clientIp := c.ClientIP()
@@ -648,10 +659,18 @@ func TokenAuth() func(c *gin.Context) {
 			userGroup = tokenGroup
 		}
 		common.SetContextKey(c, constant.ContextKeyUsingGroup, userGroup)
-
-		err = SetupContextForToken(c, token, parts...)
-		if err != nil {
+		if err = SetupContextForToken(c, token, parts...); err != nil {
 			return
+		}
+		if strings.HasPrefix(token.Key, model.CanvasTokenPrefix) {
+			group, allowed := canvasRelayGroup(c, token, userCache.Group)
+			if !allowed {
+				abortWithOpenAiMessage(c, http.StatusForbidden, i18n.T(c, i18n.MsgDistributorGroupAccessDenied))
+				return
+			}
+			common.SetContextKey(c, constant.ContextKeyUsingGroup, group)
+			// Relay retries use TokenGroup, while initial distribution uses UsingGroup.
+			common.SetContextKey(c, constant.ContextKeyTokenGroup, group)
 		}
 		c.Next()
 	}
