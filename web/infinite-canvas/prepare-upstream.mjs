@@ -54,6 +54,16 @@ export async function prepareUpstream(root, here) {
                 </button> : <div className="absolute right-4 top-2 z-20">{actions}</div>}
             </> : sidebar ? <header className="flex h-14 shrink-0 items-center border-b border-border bg-background px-3"><MobileNavDrawer items={items} /></header> : null}`],
   ])
+  // The host supplies site navigation; keep the canvas tools in the status bar.
+  await patch(`${workbench}/components/layout/builtin-application-actions.tsx`, [
+    ['{ BookOpen, Bot, Keyboard, Settings2 }', '{ Bot, Keyboard, Settings2 }'],
+    ['import { DOCS_URL } from "@workbench/constant/env";\n', ''],
+    ['import { GitHubLink } from "./github-link";\n', ''],
+    ['import { VersionReleaseModal } from "./version-release-modal";\n', ''],
+    ['                    { id: "builtin:docs", type: "external", title: "文档", icon: <BookOpen className="size-4" />, href: DOCS_URL },\n', ''],
+    ['                    { id: "builtin:version", type: "content", title: "查看版本更新", content: <VersionReleaseModal style={style} /> },\n', ''],
+    ['                    { id: "builtin:github", type: "content", title: "GitHub", content: <GitHubLink className="size-7 bg-transparent text-base hover:bg-transparent dark:hover:bg-transparent" style={style} /> },\n', ''],
+  ])
   await patch(`${workbench}/components/layout/mobile-nav-drawer.tsx`, [
     ['items-center justify-center text-muted-foreground md:hidden',
       'items-center justify-center text-muted-foreground'],

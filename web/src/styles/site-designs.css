@@ -1110,3 +1110,19 @@ body[data-site-design='signal']
 .signal-example > * > * {
   border-radius: 0.2rem;
 }
+
+/* Keep the full-height workbench rail flush with the canvas. */
+body [data-workspace-layout='full-height'] [data-slot='sidebar-container'] {
+  padding: 0;
+}
+body [data-workspace-layout='full-height'] [data-slot='sidebar-inner'] {
+  border-width: 0;
+  border-radius: 0;
+  background: var(--sidebar);
+  box-shadow: none;
+}
+[data-workspace-layout='full-height']
+  [data-collapsible='icon']
+  :is([data-slot='sidebar-header'], [data-slot='sidebar-menu']) {
+  align-items: center;
+}

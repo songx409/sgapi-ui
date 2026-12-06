@@ -56,7 +56,13 @@ export function AuthenticatedLayout({
             fullHeight &&
               'h-dvh min-h-0 overflow-hidden [--app-header-height:0px]'
           )}
+          style={
+            fullHeight
+              ? ({ '--sidebar-width-icon': '3.75rem' } as React.CSSProperties)
+              : undefined
+          }
           data-site-part='workspace'
+          data-workspace-layout={fullHeight ? 'full-height' : undefined}
         >
           <SkipToMain />
           {!fullHeight && <AppHeader />}
