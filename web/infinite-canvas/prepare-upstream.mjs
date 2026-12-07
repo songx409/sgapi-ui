@@ -64,6 +64,59 @@ export async function prepareUpstream(root, here) {
     ['                    { id: "builtin:version", type: "content", title: "查看版本更新", content: <VersionReleaseModal style={style} /> },\n', ''],
     ['                    { id: "builtin:github", type: "content", title: "GitHub", content: <GitHubLink className="size-7 bg-transparent text-base hover:bg-transparent dark:hover:bg-transparent" style={style} /> },\n', ''],
   ])
+  // Reuse the canvas chrome and its existing controls in a single desktop row.
+  await patch(`${workbench}/pages/canvas/project.tsx`, [
+    ['import { CanvasToolbar } from "@workbench/components/canvas/canvas-toolbar";\n', ''],
+    ['                {view ? <CanvasToolbar session={session} view={view} /> : null}\n', ''],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-chrome.tsx`, [
+    ['import { CanvasTopBar } from "./canvas-top-bar";', 'import { CanvasTopBar } from "./canvas-top-bar";\nimport { CanvasToolbar } from "./canvas-toolbar";'],
+    ['<CanvasTopBar canvasScope={view.scope} />', '<CanvasTopBar canvasScope={view.scope}><CanvasToolbar session={session} view={view} /></CanvasTopBar>'],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-top-bar.tsx`, [
+    ['import type { ScopeBinding }', 'import type { ReactNode } from "react";\nimport type { ScopeBinding }'],
+    ['{ canvasScope }: { canvasScope: ScopeBinding }', '{ canvasScope, children }: { canvasScope: ScopeBinding; children: ReactNode }'],
+    [`    return <div className="pointer-events-none absolute left-0 right-0 top-0 z-50 flex h-16 items-center justify-between pl-1 pr-4">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+            <UserStatusActions variant="canvas" region="canvas-leading" canvasScope={canvasScope} />
+        </div>
+        <div className="pointer-events-auto flex items-center gap-1.5">
+            <UserStatusActions variant="canvas" canvasScope={canvasScope} />
+        </div>
+    </div>;`, `    return <div className="@container pointer-events-none absolute inset-x-0 top-0 z-50">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-1 @min-[42rem]:grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto]">
+            <div className="pointer-events-auto col-start-1 row-start-1 flex min-h-12 min-w-0 items-center gap-2">
+                <UserStatusActions variant="canvas" region="canvas-leading" canvasScope={canvasScope} />
+            </div>
+            <div className="col-span-2 row-start-2 min-w-0 @min-[42rem]:col-span-1 @min-[42rem]:col-start-2 @min-[42rem]:row-start-1">
+                {children}
+            </div>
+            <div className="pointer-events-auto col-start-2 row-start-1 flex items-center justify-end gap-1.5 @min-[42rem]:col-start-3">
+                <UserStatusActions variant="canvas" canvasScope={canvasScope} />
+            </div>
+        </div>
+    </div>;`],
+  ])
+  await patch(`${workbench}/components/layout/builtin-canvas-leading-actions.tsx`, [
+    ['className="max-w-[280px] truncate', 'className="min-w-0 max-w-[280px] truncate'],
+    ['className="shrink-0 text-xs opacity-60"', 'className="shrink-0 whitespace-nowrap text-xs opacity-60"'],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-toolbar.tsx`, [
+    ['absolute bottom-5 z-50 flex justify-center" style={{ left: 300, right: 16 }} data-canvas-bottom-toolbar',
+      'relative flex min-w-0 justify-center" data-canvas-top-toolbar'],
+    ['flex h-14 max-w-full items-center gap-1 overflow-x-auto', 'flex h-12 max-w-full items-center gap-1 overflow-x-auto'],
+    ['absolute bottom-[72px]', 'absolute top-full mt-2'],
+    ['w-[240px] -translate-x-1/2', 'w-[240px] max-w-full -translate-x-1/2'],
+    ['w-[248px] -translate-x-1/2', 'w-[248px] max-w-full -translate-x-1/2'],
+    ['left: panelX || "50%"', 'left: `clamp(min(50%, 124px), ${panelX ? `${panelX}px` : "50%"}, max(50%, calc(100% - 124px)))`'],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-toolbar-content.tsx`, [
+    ['<TooltipContent side="top"', '<TooltipContent side={target.location === "canvas.toolbar" ? "bottom" : "top"}'],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-refresh-shell.tsx`, [
+    ['relative h-full min-h-0 overflow-hidden bg-background', '@container relative h-full min-h-0 overflow-hidden bg-background'],
+    ['absolute bottom-5 left-1/2 z-50 flex h-14', 'absolute left-1/2 top-14 z-50 flex h-12 @min-[42rem]:top-1'],
+  ])
   await patch(`${workbench}/components/layout/mobile-nav-drawer.tsx`, [
     ['items-center justify-center text-muted-foreground md:hidden',
       'items-center justify-center text-muted-foreground'],
