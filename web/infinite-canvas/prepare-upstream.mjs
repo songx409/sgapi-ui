@@ -156,6 +156,24 @@ export async function prepareUpstream(root, here) {
     ['}, options?.onUpstream);', '}, options?.onUpstream, host.fetch);'],
     ['await fetch(host.mapUrl(url),', 'await (host.fetch ?? fetch)(host.mapUrl(url),'],
   ])
+  // The host's built-in submit button starts a project command. The panel
+  // scope still owns editing and UI actions, but deselecting must not stop a job.
+  await patch(`${workbench}/pages/canvas/hooks/use-plugin-host.tsx`, [
+    ['import { setPluginCanvas } from "@workbench/lib/plugins/runtime";', `import { canvasBinding, setPluginCanvas } from "@workbench/lib/plugins/runtime";
+import { executeCommand } from "@workbench/lib/plugins/commands";
+import { nodeGenerate } from "@infinite-canvas/plugin-sdk/builtin";`],
+    ['<CanvasNodePromptPanel ctx={ctx} mode={definition.useBuiltinPanel!.mode} onImageSettingsOpenChange={changeImageSettings} />', `<CanvasNodePromptPanel ctx={ctx} mode={definition.useBuiltinPanel!.mode} onImageSettingsOpenChange={changeImageSettings}
+        onGenerate={async (prompt) => {
+            ctx.scope.signal.throwIfAborted();
+            await executeCommand(nodeGenerate, { nodeId: node.id, mode: definition.useBuiltinPanel!.mode, prompt }, { scope: canvasBinding(host.canvas), session: host.canvas });
+        }} />`],
+  ])
+  await patch(`${workbench}/components/canvas/canvas-node-prompt-panel.tsx`, [
+    ['{ canvasApply, nodeGenerate, nodeStop }', '{ canvasApply, nodeStop }'],
+    ['    mode: CanvasNodeGenerationMode;\n', '    mode: CanvasNodeGenerationMode;\n    onGenerate: (prompt: string) => Promise<void>;\n'],
+    ['{ ctx, mode, onImageSettingsOpenChange }: CanvasNodePromptPanelProps', '{ ctx, mode, onGenerate, onImageSettingsOpenChange }: CanvasNodePromptPanelProps'],
+    ['void ctx.commands.execute(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope: ctx.scope }).catch', 'void onGenerate(text).catch'],
+  ])
   await copyFile(join(here, 'canvas-image-request.ts'), join(root, workbench, 'services/api/canvas-image-request.ts'))
   await patch(`${workbench}/stores/use-config-store.ts`, [
     ['canvasImageCount: "3",', 'canvasImageCount: "1",'],
