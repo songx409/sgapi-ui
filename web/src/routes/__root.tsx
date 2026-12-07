@@ -44,6 +44,8 @@ import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
 import { useAuthStore } from '@/stores/auth-store'
 
+import { CanvasSessionHost } from './canvas/-workbench'
+
 function RootComponent() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -95,7 +97,13 @@ function RootComponent() {
   return (
     <ThemeCustomizationProvider>
       <NavigationProgress />
-      <Outlet />
+      {import.meta.env.VITE_CANVAS_ENABLED === '1' ? (
+        <CanvasSessionHost>
+          <Outlet />
+        </CanvasSessionHost>
+      ) : (
+        <Outlet />
+      )}
       <Toaster closeButton duration={5000} position='top-center' richColors />
       {import.meta.env.MODE === 'development' && (
         <>

@@ -20,16 +20,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   createMemoryHistory,
   createRootRoute,
+  createRoute,
+  Outlet,
   createRouter,
   RouterProvider,
 } from '@tanstack/react-router'
-import { act, render, renderHook, screen, within } from '@testing-library/react'
+import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { useTopNavLinks } from '@/hooks/use-top-nav-links'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
 
-import { InfiniteCanvasPage } from './-workbench'
+import { CanvasSessionHost, InfiniteCanvasPage } from './-workbench'
 
 const bundle: AuthBundle = {
   access_token: 'test-token',
@@ -53,15 +55,32 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it('opens the upstream home beside console navigation and removes it when the session ends', async () => {
+it('loads the canvas on demand, preserves it across navigation and clears it on a session change', async () => {
   vi.stubEnv('VITE_CANVAS_ENABLED', '1')
   useAuthStore.getState().auth.setBundle(bundle)
   const queryClient = new QueryClient({
     defaultOptions: { queries: { enabled: false } },
   })
+  const root = createRootRoute({
+    component: () => (
+      <CanvasSessionHost>
+        <Outlet />
+      </CanvasSessionHost>
+    ),
+  })
+  const home = createRoute({
+    getParentRoute: () => root,
+    path: '/',
+    component: () => <main>Other page</main>,
+  })
+  const canvas = createRoute({
+    getParentRoute: () => root,
+    path: '/canvas',
+    component: InfiniteCanvasPage,
+  })
   const router = createRouter({
-    routeTree: createRootRoute({ component: InfiniteCanvasPage }),
-    history: createMemoryHistory({ initialEntries: ['/canvas'] }),
+    routeTree: root.addChildren([home, canvas]),
+    history: createMemoryHistory({ initialEntries: ['/'] }),
   })
   await router.load()
   render(
@@ -70,17 +89,38 @@ it('opens the upstream home beside console navigation and removes it when the se
     </QueryClientProvider>
   )
 
-  const content = await screen.findByRole('main')
-  expect(within(content).getByTitle('Infinite Canvas')).toHaveAttribute(
-    'src',
-    '/canvas-workbench/workbench.html'
-  )
+  await screen.findByText('Other page')
+  expect(screen.queryByTitle('Infinite Canvas')).not.toBeInTheDocument()
+  await act(() => router.navigate({ to: '/canvas' }))
+  const frame = await screen.findByTitle('Infinite Canvas')
+  expect(frame).toHaveAttribute('src', '/canvas-workbench/workbench.html')
+  expect(frame).toBeVisible()
   expect(screen.getByRole('link', { name: 'Infinite Canvas' })).toHaveAttribute(
     'href',
     '/canvas'
   )
   expect(screen.queryByRole('banner')).not.toBeInTheDocument()
 
+  await act(() => router.navigate({ to: '/' }))
+  expect(screen.getByTitle('Infinite Canvas')).toBe(frame)
+  expect(frame).not.toBeVisible()
+  expect(frame.parentElement).toHaveAttribute('inert')
+  await act(() => router.navigate({ to: '/canvas' }))
+  expect(screen.getByTitle('Infinite Canvas')).toBe(frame)
+  expect(frame).toBeVisible()
+
+  await act(() => router.navigate({ to: '/' }))
+  act(() =>
+    useAuthStore
+      .getState()
+      .auth.setBundle({
+        ...bundle,
+        session: { ...bundle.session, sid: 'another-session' },
+      })
+  )
+  expect(screen.queryByTitle('Infinite Canvas')).not.toBeInTheDocument()
+  await act(() => router.navigate({ to: '/canvas' }))
+  expect(screen.getByTitle('Infinite Canvas')).not.toBe(frame)
   act(() => useAuthStore.getState().auth.reset())
   expect(screen.queryByTitle('Infinite Canvas')).not.toBeInTheDocument()
   queryClient.clear()

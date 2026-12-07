@@ -229,8 +229,103 @@ async function buildImagePreview(storageKey: string) {`],
         preview = thumbnail || original;
         if (thumbnail) void storage.previews.setItem(storageKey, thumbnail).catch((error) => console.error("[images] thumbnail cache", error));`],
   ])
-  await patch(`${workbench}/components/canvas/nodes/image.tsx`, [
-    ['hasImage ? previewUrlFor(resource.storageKey) : undefined', 'hasImage ? previewUrlFor(resource.storageKey) || resource.url : undefined'],
+  // Displaying an external image does not require the browser to read its bytes.
+  // Keep the original URL available to all display surfaces, and keep byte-reading
+  // tools on the existing storage/fetch path (no new server-side image proxy).
+  await patch(`${workbench}/services/image-storage.ts`, [
+    ['export function previewUrlFor(storageKey?: string) {\n    return storageKey ? previewUrls.get(storageKey) : undefined;\n}', `export function previewUrlFor(storageKey?: string, sourceUrl?: string) {
+    return (storageKey ? previewUrls.get(storageKey) : undefined) || sourceUrl;
+}
+
+export function isExternalImageUrl(url: string | undefined): url is string {
+    if (!url || !/^https?:\\/\\//i.test(url)) return false;
+    try {
+        const parsed = new URL(url);
+        return !parsed.username && !parsed.password && parsed.origin !== window.location.origin;
+    } catch { return false; }
+}
+
+export async function loadImageDisplay(storageKey: string | undefined, sourceUrl: string | undefined, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const useSource = () => ({ url: sourceUrl!, release: () => {} });
+    if (!storageKey && isExternalImageUrl(sourceUrl)) return useSource();
+    try {
+        const blob = await readImageBlob(storageKey, sourceUrl, { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
+        signal.throwIfAborted();
+        const url = URL.createObjectURL(blob);
+        return { url, release: () => URL.revokeObjectURL(url) };
+    } catch (error) {
+        signal.throwIfAborted();
+        if (isExternalImageUrl(sourceUrl)) return useSource();
+        throw error;
+    }
+}`],
+  ])
+  for (const [file, before, after] of [
+    ['components/canvas/nodes/image.tsx', 'previewUrlFor(resource.storageKey)', 'previewUrlFor(resource.storageKey, resource.url)'],
+    ['components/canvas/side-panel/nodes.tsx', 'previewUrlFor(resource.storageKey)', 'previewUrlFor(resource.storageKey, resource.url)'],
+    ['components/canvas/canvas-hover-preview.tsx', 'previewUrlFor(media.metadata?.storageKey)', 'previewUrlFor(media.metadata?.storageKey, media.metadata?.content)'],
+    ['components/canvas/canvas-node-reference-bar.tsx', 'previewUrlFor(resource.storageKey)', 'previewUrlFor(resource.storageKey, resource.url)'],
+    ['components/canvas/canvas-prompt-chip-input.tsx', 'previewUrlFor(reference.storageKey)', 'previewUrlFor(reference.storageKey, reference.sourceUrl)'],
+    ['components/canvas/canvas-resource-mention-textarea.tsx', 'previewUrlFor(reference.storageKey)', 'previewUrlFor(reference.storageKey, reference.sourceUrl)'],
+    ['lib/canvas/canvas-resource-references.ts', 'previewUrlFor(resource.storageKey)', 'previewUrlFor(resource.storageKey, resource.url)'],
+    ['stores/use-asset-store.ts', 'previewUrlFor(asset.data.storageKey)', 'previewUrlFor(asset.data.storageKey, asset.data.dataUrl)'],
+    ['pages/assets/asset-editor.tsx', 'previewUrlFor(asset.data.storageKey)', 'previewUrlFor(asset.data.storageKey, asset.data.dataUrl)'],
+    ['components/canvas/side-panel/assets.tsx', 'previewUrlFor(storageKey)', 'previewUrlFor(storageKey, asset.kind === "image" ? asset.data.dataUrl : undefined)'],
+  ]) await patch(`${workbench}/${file}`, [[before, after]])
+  await patch(`${workbench}/pages/canvas/project.tsx`, [
+    ['import { readImageBlob } from "@workbench/services/image-storage";', 'import { loadImageDisplay, readImageBlob } from "@workbench/services/image-storage";\nimport { offerExternalImage } from "@workbench/lib/canvas/image-download-fallback";'],
+    ['type ImagePreviewRecord = { nodeId: string; title: string; url?: string; close: () => void };', 'type ImagePreviewRecord = { nodeId: string; slotId?: string; title: string; url?: string; failed?: boolean; close: () => void };'],
+    ['                const access = capture(input, context);\n                if (access.media.kind !== "image")', `                const current = imagePreviewRef.current;
+                if (current?.nodeId === input.nodeId && current.slotId === input.slotId && !current.failed) return;
+                const access = capture(input, context);
+                if (access.media.kind !== "image")`],
+    ['                let closed = false;\n                const record: ImagePreviewRecord = { nodeId: input.nodeId, title:', '                let closed = false;\n                let releaseImage: (() => void) | undefined;\n                const record: ImagePreviewRecord = { nodeId: input.nodeId, slotId: input.slotId, title:'],
+    ['                    if (record.url) URL.revokeObjectURL(record.url);', '                    releaseImage?.();'],
+    ['                    const blob = await readImageBlob(access.media.storageKey, access.media.url, { signal: access.signal });\n                    access.signal.throwIfAborted();\n                    record.url = URL.createObjectURL(blob);\n                    setImagePreview({ ...record });\n                } catch (error) { record.close(); throw error; }', `                    const image = await loadImageDisplay(access.media.storageKey, access.media.url, access.signal);
+                    if (access.signal.aborted) { image.release(); return; }
+                    releaseImage = image.release;
+                    record.url = image.url;
+                    setImagePreview({ ...record });
+                } catch (error) {
+                    if (access.signal.aborted) return;
+                    console.error("[canvas] image preview", error);
+                    record.failed = true;
+                    setImagePreview({ ...record });
+                }`],
+    ['                saveAs(blob, `canvas-${media.kind}-${node.id}${input.slotId !== undefined ? `-${input.slotId}` : ""}.${extension}`);\n            } finally { access.close(); }', '                saveAs(blob, `canvas-${media.kind}-${node.id}${input.slotId !== undefined ? `-${input.slotId}` : ""}.${extension}`);\n            } catch (error) {\n                if (access.signal.aborted) return;\n                if (access.media.kind !== "image" || !offerExternalImage(access.media.url, error)) throw error;\n            } finally { access.close(); }'],
+    ['{imagePreview?.url ? <img src={imagePreview.url} alt={imagePreview.title} className="max-h-[80vh] max-w-full object-contain" /> : imagePreview && <span className="p-6">正在读取图片…</span>}', `{
+                            imagePreview?.failed ? <span role="status" className="p-6">暂时无法读取原图</span>
+                                : imagePreview?.url ? <img key={imagePreview.url} src={imagePreview.url} alt={imagePreview.title} className="max-h-[80vh] max-w-full object-contain" onError={() => {
+                                    const current = imagePreviewRef.current;
+                                    if (!current || current.close !== imagePreview.close) return;
+                                    current.failed = true;
+                                    setImagePreview({ ...current });
+                                }} />
+                                : imagePreview && <span role="status" className="p-6">正在读取图片…</span>
+                        }`],
+  ])
+  await copyFile(join(here, 'image-download-fallback.ts'), join(root, workbench, 'lib/canvas/image-download-fallback.ts'))
+  await patch(`${workbench}/hooks/use-image-preview.ts`, [
+    ['import { readImageBlob } from "@workbench/services/image-storage";', 'import { loadImageDisplay } from "@workbench/services/image-storage";'],
+    ['        let closed = false;', '        let closed = false;\n        let releaseImage: (() => void) | undefined;'],
+    ['                if (record.url) URL.revokeObjectURL(record.url);', '                releaseImage?.();'],
+    ['            const blob = source.read ? await source.read(signal) : await readImageBlob(source.storageKey, source.url, { signal });\n            signal.throwIfAborted();\n            if (current.current !== record) return;\n            record.url = URL.createObjectURL(blob);', `            const image = await (source.read ? source.read(signal).then((blob) => {
+                const url = URL.createObjectURL(blob);
+                return { url, release: () => URL.revokeObjectURL(url) };
+            }) : loadImageDisplay(source.storageKey, source.url, signal));
+            if (signal.aborted || current.current !== record) { image.release(); return; }
+            releaseImage = image.release;
+            record.url = image.url;`],
+  ])
+  await patch(`${workbench}/pages/assets/index.tsx`, [
+    ['import { getImagePreviewRevision, loadImagePreview, readImageBlob, subscribeImagePreviews }', 'import { offerExternalImage } from "@workbench/lib/canvas/image-download-fallback";\nimport { getImagePreviewRevision, loadImageDisplay, loadImagePreview, readImageBlob, subscribeImagePreviews }'],
+    ['            console.error("[assets] download", error);', '            if (asset.kind === "image" && offerExternalImage(asset.data.dataUrl, error)) return;\n            console.error("[assets] download", error);'],
+    ['        let active = true, url: string | undefined;', '        let releaseImage: (() => void) | undefined;'],
+    ['        readImageBlob(asset.data.storageKey, asset.data.dataUrl, { signal: controller.signal }).then((blob) => {\n            if (!active) return;\n            url = URL.createObjectURL(blob);\n            setOriginalUrl(url);', '        loadImageDisplay(asset.data.storageKey, asset.data.dataUrl, controller.signal).then((image) => {\n            if (controller.signal.aborted) { image.release(); return; }\n            releaseImage = image.release;\n            setOriginalUrl(image.url);'],
+    ['            if (active && !controller.signal.aborted) {', '            if (!controller.signal.aborted) {'],
+    ['            active = false;\n            controller.abort();\n            if (url) URL.revokeObjectURL(url);', '            controller.abort();\n            releaseImage?.();'],
+    ['originalUrl ? <img src={originalUrl} alt={asset.title} className="mx-auto block max-h-full max-w-full object-contain" />', 'originalUrl && !originalError ? <img src={originalUrl} alt={asset.title} className="mx-auto block max-h-full max-w-full object-contain" onError={() => setOriginalError(true)} />'],
   ])
   // Upstream string literals refer to public assets at the standalone site's root.
   for (const dir of [app, workbench, 'packages/model-runtime/src']) {
