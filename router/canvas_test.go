@@ -95,10 +95,23 @@ func TestCanvasDatabaseMatrix(t *testing.T) {
 			require.NoError(t, personal.SetScopes([]string{"api_key:write", "api_key:reveal"}))
 			require.NoError(t, model.CreateUserAccessToken(user.Id, &personal, service.AccessTokenMaxPerUser))
 
-			for group, channelType := range map[string]int{"default": constant.ChannelTypeSora, "studio": constant.ChannelTypeOpenAI, "private": constant.ChannelTypeOpenAI} {
-				channel := model.Channel{Type: channelType, Name: "canvas-test-" + group, Group: group, Models: "canvas-shared", Key: "unused", Status: common.ChannelStatusEnabled}
+			imageMapping := `{"image-alias":"gemini-3.1-flash-image"}`
+			for _, fixture := range []struct {
+				group       string
+				channelType int
+				models      string
+				mapping     *string
+			}{
+				{"default", constant.ChannelTypeSora, "canvas-shared", nil},
+				{"studio", constant.ChannelTypeOpenAI, "canvas-shared,[W]gemini-nano-banana-2-image,[W]gemini-pro-image,gemini-4-neon,image-alias", &imageMapping},
+				{"private", constant.ChannelTypeOpenAI, "canvas-shared", nil},
+				{"studio", constant.ChannelTypeGemini, "gemini-3.1-flash-image,imagen-4.0-generate-001", nil},
+			} {
+				channel := model.Channel{Type: fixture.channelType, Name: "canvas-test-" + fixture.group, Group: fixture.group, Models: fixture.models, ModelMapping: fixture.mapping, Key: "unused", Status: common.ChannelStatusEnabled}
 				require.NoError(t, db.Create(&channel).Error)
-				require.NoError(t, db.Create(&model.Ability{Group: group, ChannelId: channel.Id, Model: "canvas-shared", Enabled: true}).Error)
+				for name := range strings.SplitSeq(fixture.models, ",") {
+					require.NoError(t, db.Create(&model.Ability{Group: fixture.group, ChannelId: channel.Id, Model: name, Enabled: true}).Error)
+				}
 				t.Cleanup(func() {
 					assert.NoError(t, db.Where("channel_id = ?", channel.Id).Delete(&model.Ability{}).Error)
 					assert.NoError(t, db.Delete(&channel).Error)
@@ -132,7 +145,15 @@ func TestCanvasDatabaseMatrix(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, request(http.MethodPost, tokenPath, pat, "").Code)
 			catalog := request(http.MethodGet, "/api/canvas/models", bundle.AccessToken, "")
 			require.Equal(t, http.StatusOK, catalog.Code, catalog.Body.String())
-			assert.JSONEq(t, `{"success":true,"message":"","data":[{"model":"canvas-shared","group":"studio","kind":"text"},{"model":"canvas-shared","group":"default","kind":"video"}]}`, catalog.Body.String())
+			assert.JSONEq(t, `{"success":true,"message":"","data":[
+				{"model":"[W]gemini-nano-banana-2-image","group":"studio","kind":"image"},
+				{"model":"[W]gemini-pro-image","group":"studio","kind":"image"},
+				{"model":"image-alias","group":"studio","kind":"image"},
+				{"model":"imagen-4.0-generate-001","group":"studio","kind":"image"},
+				{"model":"canvas-shared","group":"studio","kind":"text"},
+				{"model":"gemini-4-neon","group":"studio","kind":"text"},
+				{"model":"canvas-shared","group":"default","kind":"video"}
+			]}`, catalog.Body.String())
 
 			var results [4]*httptest.ResponseRecorder
 			var concurrent sync.WaitGroup

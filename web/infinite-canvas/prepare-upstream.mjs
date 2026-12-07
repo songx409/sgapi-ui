@@ -156,6 +156,82 @@ export async function prepareUpstream(root, here) {
     ['}, options?.onUpstream);', '}, options?.onUpstream, host.fetch);'],
     ['await fetch(host.mapUrl(url),', 'await (host.fetch ?? fetch)(host.mapUrl(url),'],
   ])
+  await copyFile(join(here, 'canvas-image-request.ts'), join(root, workbench, 'services/api/canvas-image-request.ts'))
+  await patch(`${workbench}/stores/use-config-store.ts`, [
+    ['canvasImageCount: "3",', 'canvasImageCount: "1",'],
+  ])
+  await patch(`${workbench}/pages/canvas/hooks/use-node-generation.ts`, [
+    ['import { requestEdit, requestGeneration, requestImageQuestion } from "@workbench/services/api/image";',
+      'import { requestImageQuestion } from "@workbench/services/api/image";\nimport { requestCanvasImage } from "@workbench/services/api/canvas-image-request";'],
+    ['const image = refs.length\n                        ? await requestEdit({ ...imageConfig, count: "1" }, context.prompt, refs, options).then((items) => items[0])\n                        : await requestGeneration({ ...imageConfig, count: "1" }, context.prompt, options).then((items) => items[0]);',
+      'const image = await requestCanvasImage({ ...imageConfig, count: "1" }, context.prompt, refs, options);'],
+    ['const image = referenceImages.length\n                                    ? await requestEdit({ ...generationConfig, count: "1" }, effectivePrompt, referenceImages, options).then((items) => items[0])\n                                    : await requestGeneration({ ...generationConfig, count: "1" }, effectivePrompt, options).then((items) => items[0]);',
+      'const image = await requestCanvasImage({ ...generationConfig, count: "1" }, effectivePrompt, referenceImages, options);'],
+    ['const image = useReferenceImages\n                    ? await requestEdit(generationConfig, prompt, retryImages, options).then((items) => items[0])\n                    : await requestGeneration(generationConfig, prompt, options).then((items) => items[0]);',
+      'const image = await requestCanvasImage(generationConfig, prompt, useReferenceImages ? retryImages : [], options);'],
+    ['                if (rootId !== nodeId) finishGenerationRequest(rootId, controller);', `                if (mode === "image" && controller.signal.aborted && controller.signal.reason?.message !== "task-stop" && !session.signal.aborted && generationRequestsRef.current.get(rootId)?.controller === controller) {
+                    setGenerationNodes((nodes) => nodes.map((node) => {
+                        if (node.id !== rootId || node.metadata?.status !== NODE_STATUS_LOADING || node.metadata.tasks?.length) return node;
+                        const hasImage = node.metadata.storageKey || node.metadata.content;
+                        return { ...node, metadata: { ...node.metadata, status: hasImage ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: hasImage ? undefined : "请求已取消", images: node.metadata.images?.map((image) => image.status === NODE_STATUS_LOADING ? { ...image, status: NODE_STATUS_ERROR, errorDetails: "请求已取消" } : image) } };
+                    }));
+                }
+                if (rootId !== nodeId) finishGenerationRequest(rootId, controller);`],
+    ['if (!resultAccepted) throw new PluginError("PLUGIN_OPERATION_FAILED");\n                    return;','return;'],
+    ['status: resultAccepted ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: resultAccepted ? undefined : firstError || "全部图片生成失败"',
+      'status: resultAccepted || node.metadata?.storageKey || node.metadata?.content ? NODE_STATUS_SUCCESS : NODE_STATUS_ERROR, errorDetails: resultAccepted ? undefined : firstError || "全部图片生成失败"'],
+    ['if (!resultAccepted && !hasFailure) throw failedReceipt?.reason ?? new PluginError("PLUGIN_INACTIVE");',
+      'if (!resultAccepted && !hasFailure && failedReceipt) throw failedReceipt.reason;'],
+  ])
+  await patch(`${workbench}/pages/canvas/hooks/image-edit-generation.ts`, [
+    ['import { requestEdit } from "@workbench/services/api/image";',
+      'import { requestCanvasImage } from "@workbench/services/api/canvas-image-request";'],
+    ['const image = (await requestEdit(config, prompt, references, options))[0];',
+      'const image = await requestCanvasImage(config, prompt, references, options);'],
+  ])
+  await patch(`${workbench}/lib/canvas/canvas-session-media.ts`, [
+    ['import { uploadImage, type UploadedImage } from "@workbench/services/image-storage";',
+      'import { imageBlobDimensions, readImageBlob, resolveImageInput, saveImageBlob, type UploadedImage } from "@workbench/services/image-storage";\nimport { ModelExecutionError } from "@infinite-canvas/shared/model-http";'],
+    ['    const { url, ...image } = await uploadImage(input, { signal });\n    if (!url.startsWith("blob:")) return { ...image, url };\n    URL.revokeObjectURL(url);\n    return image;', `    const deadline = AbortSignal.timeout(30_000);
+    const transfer = AbortSignal.any([signal, deadline]);
+    try {
+        const source = await resolveImageInput(input, { signal: transfer });
+        if ("external" in source) return source.external;
+        const blob = "blob" in source ? source.blob : await readImageBlob(source.storageKey, source.url, { signal: transfer });
+        const dimensions = await imageBlobDimensions(blob, transfer);
+        // Persist the original before updating the node; thumbnails are built lazily by the view.
+        const storageKey = "storageKey" in source ? source.storageKey : await saveImageBlob(blob, false);
+        transfer.throwIfAborted();
+        return { ...dimensions, storageKey, bytes: blob.size, mimeType: blob.type.startsWith("image/") ? blob.type : "" };
+    } catch {
+        signal.throwIfAborted();
+        throw new ModelExecutionError(deadline.aborted ? "MODEL_TIMEOUT" : "MODEL_RESULT_MISSING");
+    }`],
+  ])
+  await patch(`${workbench}/services/image-storage.ts`, [
+    ['export async function saveImageBlob(blob: Blob) {', 'export async function saveImageBlob(blob: Blob, makeThumbnail = true) {'],
+    ['    await createImageThumbnail(blob).then', '    if (makeThumbnail) await createImageThumbnail(blob).then'],
+    ['export async function loadImagePreview(storageKey?: string) {\n    if (!storageKey) return undefined;\n    const cached = previewUrls.get(storageKey);\n    if (cached) return cached;', `const pendingPreviews = new Map<string, Promise<string | undefined>>();
+export async function loadImagePreview(storageKey?: string) {
+    if (!storageKey) return undefined;
+    const cached = previewUrls.get(storageKey);
+    if (cached) return cached;
+    const pending = pendingPreviews.get(storageKey);
+    if (pending) return pending;
+    const task = buildImagePreview(storageKey).finally(() => pendingPreviews.delete(storageKey));
+    pendingPreviews.set(storageKey, task);
+    return task;
+}
+
+async function buildImagePreview(storageKey: string) {`],
+    ['        preview = original && await createImageThumbnail(original).catch(() => undefined) || null;\n        if (!preview) return undefined;\n        await storage.previews.setItem(storageKey, preview);', `        if (!original) return undefined;
+        const thumbnail = await createImageThumbnail(original).catch(() => undefined);
+        preview = thumbnail || original;
+        if (thumbnail) void storage.previews.setItem(storageKey, thumbnail).catch((error) => console.error("[images] thumbnail cache", error));`],
+  ])
+  await patch(`${workbench}/components/canvas/nodes/image.tsx`, [
+    ['hasImage ? previewUrlFor(resource.storageKey) : undefined', 'hasImage ? previewUrlFor(resource.storageKey) || resource.url : undefined'],
+  ])
   // Upstream string literals refer to public assets at the standalone site's root.
   for (const dir of [app, workbench, 'packages/model-runtime/src']) {
     const folder = join(root, dir)

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
@@ -44,6 +45,7 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 	configs := loadPricingAdvancedCustomConfigs(allowed)
 	generation := jsplugin.DefaultRegistry.Generation()
 	channels := make(map[int]*Channel)
+	mappings := make(map[int]map[string]string)
 	declaredEndpoints := make(map[string][]string)
 	seen := make(map[CanvasModel]bool)
 	for _, ability := range allowed {
@@ -62,6 +64,12 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 				return nil, err
 			}
 			channels[ability.ChannelId] = channel
+			if raw := channel.GetModelMapping(); raw != "" {
+				var mapping map[string]string
+				if common.UnmarshalJsonStr(raw, &mapping) == nil {
+					mappings[ability.ChannelId] = mapping
+				}
+			}
 		}
 		modelName, hasPlugin := generation.CanonicalModel(ability.Model)
 		if !hasPlugin {
@@ -77,6 +85,13 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 				return pass
 			})
 		}
+		upstreamName := ability.Model
+		var cyclic bool
+		if mapping := mappings[ability.ChannelId]; mapping[ability.Model] != "" {
+			upstreamName, cyclic = followChannelModelMapping(mapping, ability.Model)
+		}
+		imageModel := isCanvasImageModel(ability.Model) || (!cyclic && isCanvasImageModel(upstreamName))
+		imageEndpoint := slices.Contains(declared, string(constant.EndpointTypeImageGeneration)) || slices.Contains(endpoints, constant.EndpointTypeImageGeneration)
 		kinds := make([]string, 0, 2)
 		for _, spec := range []struct {
 			kind, path string
@@ -90,6 +105,15 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 				continue
 			}
 			isDeclared := slices.Contains(declared, string(spec.endpoint)) || slices.Contains(endpoints, spec.endpoint)
+			if spec.kind == "image" {
+				switch channel.Type {
+				case constant.ChannelTypeGemini, constant.ChannelTypeVertexAi:
+					// These native adapters only accept Imagen on the OpenAI Images route.
+					isDeclared = !cyclic && strings.HasPrefix(upstreamName, "imagen")
+				case constant.ChannelTypeOpenAI, constant.ChannelTypeNewAPI, constant.ChannelTypeAzure:
+					isDeclared = isDeclared || imageModel
+				}
+			}
 			allowedPath, _ := ChannelSatisfiesFilters(channel, ability.Model, []dto.ChannelFilter{
 				{Kind: dto.FilterRequestPath, RequestPath: spec.path},
 				{Kind: dto.FilterTaskPluginIdentity, RequestPath: spec.path},
@@ -98,7 +122,7 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 				kinds = append(kinds, spec.kind)
 			}
 		}
-		if len(kinds) == 0 {
+		if len(kinds) == 0 && !imageModel && !imageEndpoint {
 			if supports, _ := ChannelSatisfiesFilters(channel, ability.Model, []dto.ChannelFilter{{Kind: dto.FilterTaskPluginIdentity, RequestPath: "/v1/chat/completions"}}); supports && slices.Contains(endpoints, constant.EndpointTypeOpenAI) {
 				// Speech has no shared endpoint type. Match conventional model names or an explicit declaration.
 				lower := strings.ToLower(ability.Model)
@@ -121,4 +145,21 @@ func GetCanvasModels(groups map[string]bool) ([]CanvasModel, error) {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Group, b.Group), cmp.Compare(a.Model, b.Model))
 	})
 	return result, nil
+}
+
+// Canvas also recognizes Gemini image aliases on OpenAI-compatible channels.
+// This must not change the gateway's shared endpoint or pricing inference.
+func isCanvasImageModel(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	for strings.HasPrefix(name, "[") {
+		_, rest, found := strings.Cut(name, "]")
+		if !found {
+			break
+		}
+		name = strings.TrimSpace(rest)
+	}
+	if common.IsImageGenerationModel(name) || strings.HasPrefix(name, "nano-banana") {
+		return true
+	}
+	return strings.HasPrefix(name, "gemini-") && (slices.Contains(strings.Split(name, "-"), "image") || strings.Contains(name, "nano-banana"))
 }
