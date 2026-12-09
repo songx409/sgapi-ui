@@ -227,6 +227,15 @@ import { nodeGenerate } from "@infinite-canvas/plugin-sdk/builtin";`],
     ['{ ctx, mode, onImageSettingsOpenChange }: CanvasNodePromptPanelProps', '{ ctx, mode, onGenerate, onImageSettingsOpenChange }: CanvasNodePromptPanelProps'],
     ['void ctx.commands.execute(nodeGenerate, { nodeId: node.id, mode, prompt: text }, { scope: ctx.scope }).catch', 'void onGenerate(text).catch'],
   ])
+  // Gemini image channels may reject the GPT Images output-format extension.
+  await patch('packages/model-runtime/src/call-scripts/openai.ts', [
+    ['    n: count,\n    output_format: "png",\n};', `    n: count,
+};
+const isGeminiImage = /^(?:\\[[^\\]]+\\]\\s*)*(?:gemini-|nano-banana(?:-|$))/i.test(model.trim());
+if (!isGeminiImage) {
+    fields.output_format = "png";
+}`],
+  ])
   await copyFile(join(here, 'canvas-image-request.ts'), join(root, workbench, 'services/api/canvas-image-request.ts'))
   await patch(`${workbench}/stores/use-config-store.ts`, [
     ['canvasImageCount: "3",', 'canvasImageCount: "1",'],
